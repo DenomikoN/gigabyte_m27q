@@ -66,6 +66,42 @@ Because both **USB** (via the VIA Labs `2109:8883` bridge) and **DP / HDMI / USB
 
 ---
 
+## Full 16-Bank Ghidra Decompilation & Firmware Architecture
+
+`F08.bin` was split into 16 × 64 KB banks (`bank00.bin`–`bank15.bin`) and decompiled in **Ghidra 12.2** (`8051:BE:16:default`, **3,659 functions** total):
+
+- **Bank Layout**:
+  - `0x0000..0x5BA1`: **Common area** (mirrored across all 16 banks) — 8051 interrupt vectors, Keil C51 runtime (`?C?CCASE` at `0x307A`), bank-switch trampolines (`P1` bits 0–3), I2C/SPI drivers, timers.
+  - `0x5BA2..0xFFFF`: **Banked area** — swapped per bank:
+    - **Bank 00**: Common area + main loop / core drivers (683 funcs)
+    - **Banks 01–05**: Scaler pipeline, DP 1.2 / HDMI 2.0 / Type-C link handling, FreeSync, color/gamma/overdrive, PBP/PIP (225–429 funcs each)
+    - **Bank 06**: USB-C / Billboard / KVM switching (103 funcs)
+    - **Bank 07**: `NT68390` CoP test program & DP VSync IRQs (27 funcs)
+    - **Banks 08–10**: OSD menus, layout, and UI strings (213 / 189 / 65 funcs)
+    - **Bank 11**: `NT68404` / HDMI / EDID / HDCP & Aim Magnifier state setters (401 funcs)
+    - **Banks 12–14**: Mostly OSD font/icon/bitmap data (85 / 12 / 15 funcs)
+    - **Bank 15**: Complete DDC/CI (`VCP` + `0xE0`) I2C command handler (217 funcs)
+- **Flashing Path**: `UpdFW_Nova.exe` → `DDC_CMD_x64.dll` (`VIA_NovaFlash` / `Gen_Nova_Flash`) → VIA Labs (`2109:8883`) USB-to-I2C ISP → Novatek `NT68404`/`NT68390` 1 MB SPI flash.
+
+### Aim Magnifier Internals (`Bank 08` & `Bank 11`)
+- **OSD Strings (`Bank 08`)**: `"Aim Magnifier"` (`0x087147`), sub-menu strings `Size`, `Ratio`, `Position`, `Frame color`, `Reset`, `1.2X`/`1.5X`/`2.0X`, `Off`/`Red`/`White` (`0x08D680..0x08D6CA`), followed by the OSD handler at `0x08D730` reading `XDATA[0xA44E] >> 1`.
+- **ON/OFF Routines (`Bank 11`)**:
+  - **Turn ON (`0x0BAA60`–`0x0BAA89`)**: checks `0xA44E >> 1`, calls `0x5BBE` + common-area `0x05B6(...)`, sets **`XDATA[0xA44E] |= 0x02`**.
+  - **Turn OFF (`0x0BB190`–`0x0BB1B3`)**: calls common-area `0x05B6(...)`, `0x5BC3`, `0x05B6(...)`, clears **`XDATA[0xA44E] &= ~0x02`**.
+- **Bank 15 DDC/CI**: Decompiling `0xAE9E` (`SetVCP`), `0xB0B0` (`GetVCP`), `0xB2E8` (`KVM`), `0xD892` (`0x0A` Aim Stabilizer), and undocumented handlers (`0x67`, `0x6D`, `0x6E`, `0x6F`, `0x72`, `0x73`, `0x80`) confirms none touch `XDATA[0xA44E]` bit 1.
+
+---
+
+## Ideas & Future Work
+
+1. **No-risk daily workaround**: Bind **Settings → Quick Switch** on the monitor OSD to **Aim Magnifier** for a 1-flick joystick toggle.
+2. **Bank-15-only binary patch (research idea, not flashed)**:
+   - Bank 15 has **9,074 bytes** of free `0xFF` space (`0xDC7F..0xFFEF`).
+   - Instead of recompiling Ghidra's pseudo-C (which is not valid Keil C51), an 8051 machine-code patch in Bank 15 could redirect `0xE0 0x0A` (Aim Stabilizer at `0x0FAFEA` → `0x0FD892`) to toggle Aim Magnifier (`XDATA[0xA44E]` bit 1 + `0x05B6`), allowing control via `m27q_zoom.py set 0x0A 1/0` or `OSDSidekick.exe`.
+   - **Prerequisites before flashing**: inline or trampoline `Bank 11`'s `0x5BBE`/`0x5BC3` helpers, verify `DDC_CMD_x64.dll` / Novatek bootloader CRC/signature checks, and have an external SPI flash programmer ready for recovery to avoid bricking the monitor.
+
+---
+
 ## Setup & Usage (`m27q_zoom.py`)
 
 ### Windows Driver Prerequisite
