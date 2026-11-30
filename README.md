@@ -81,7 +81,9 @@ Because both **USB** (via the VIA Labs `2109:8883` bridge) and **DP / HDMI / USB
     - **Bank 11**: `NT68404` / HDMI / EDID / HDCP & Aim Magnifier state setters (401 funcs)
     - **Banks 12–14**: Mostly OSD font/icon/bitmap data (85 / 12 / 15 funcs)
     - **Bank 15**: Complete DDC/CI (`VCP` + `0xE0`) I2C command handler (217 funcs)
-- **Flashing Path**: `UpdFW_Nova.exe` → `DDC_CMD_x64.dll` (`VIA_NovaFlash` / `Gen_Nova_Flash`) → VIA Labs (`2109:8883`) USB-to-I2C ISP → Novatek `NT68404`/`NT68390` 1 MB SPI flash.
+- **Flashing Path & `DDC_CMD_x64.dll` Verification**:
+  - `UpdFW_Nova.exe` → `DDC_CMD_x64.dll` (`NovaFlash` @ `0x18000FFE0` / `VIA_NovaFlash` @ `0x1800105E0`) → VIA Labs (`2109:8883`) USB-to-I2C ISP → Novatek `NT68404`/`NT68390` 1 MB SPI flash.
+  - Ghidra decompilation of `DDC_CMD_x64.dll` confirms `NovaFlash`/`VIA_NovaFlash` loads `F08.bin` raw with **no whole-file CRC, signature, or header check**—it only verifies dynamic per-page checksums (`CalPageCheckSum` in `FUN_18000F320`) computed on the fly against the Novatek ISP reply, then calls `UpdateIDSector` (`FUN_18000F7A0`) and exits ISP.
 
 ### Aim Magnifier Internals (`Bank 08` & `Bank 11`)
 - **OSD Strings (`Bank 08`)**: `"Aim Magnifier"` (`0x087147`), sub-menu strings `Size`, `Ratio`, `Position`, `Frame color`, `Reset`, `1.2X`/`1.5X`/`2.0X`, `Off`/`Red`/`White` (`0x08D680..0x08D6CA`), followed by the OSD handler at `0x08D730` reading `XDATA[0xA44E] >> 1`.
@@ -97,7 +99,7 @@ Because both **USB** (via the VIA Labs `2109:8883` bridge) and **DP / HDMI / USB
 1. **Bank-15-only binary patch (research idea, not flashed)**:
    - Bank 15 has **9,074 bytes** of free `0xFF` space (`0xDC7F..0xFFEF`).
    - Instead of recompiling Ghidra's pseudo-C (which is not valid Keil C51), an 8051 machine-code patch in Bank 15 could redirect `0xE0 0x0A` (Aim Stabilizer at `0x0FAFEA` → `0x0FD892`) to toggle Aim Magnifier (`XDATA[0xA44E]` bit 1 + `0x05B6`), allowing control via `m27q_zoom.py set 0x0A 1/0` or `OSDSidekick.exe`.
-   - **Prerequisites before flashing**: inline or trampoline `Bank 11`'s `0x5BBE`/`0x5BC3` helpers, verify `DDC_CMD_x64.dll` / Novatek bootloader CRC/signature checks, and have an external SPI flash programmer ready for recovery to avoid bricking the monitor.
+   - **Prerequisites before flashing**: inline or trampoline `Bank 11`'s `0x5BBE`/`0x5BC3` helpers, and have an external SPI flash programmer ready for recovery in case a runtime bug in the 8051 patch bricks the monitor (`DDC_CMD_x64.dll` itself imposes no static file CRC/signature).
 
 ---
 
