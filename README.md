@@ -94,8 +94,7 @@ Because both **USB** (via the VIA Labs `2109:8883` bridge) and **DP / HDMI / USB
 
 ## Ideas & Future Work
 
-1. **No-risk daily workaround**: Bind **Settings → Quick Switch** on the monitor OSD to **Aim Magnifier** for a 1-flick joystick toggle.
-2. **Bank-15-only binary patch (research idea, not flashed)**:
+1. **Bank-15-only binary patch (research idea, not flashed)**:
    - Bank 15 has **9,074 bytes** of free `0xFF` space (`0xDC7F..0xFFEF`).
    - Instead of recompiling Ghidra's pseudo-C (which is not valid Keil C51), an 8051 machine-code patch in Bank 15 could redirect `0xE0 0x0A` (Aim Stabilizer at `0x0FAFEA` → `0x0FD892`) to toggle Aim Magnifier (`XDATA[0xA44E]` bit 1 + `0x05B6`), allowing control via `m27q_zoom.py set 0x0A 1/0` or `OSDSidekick.exe`.
    - **Prerequisites before flashing**: inline or trampoline `Bank 11`'s `0x5BBE`/`0x5BC3` helpers, verify `DDC_CMD_x64.dll` / Novatek bootloader CRC/signature checks, and have an external SPI flash programmer ready for recovery to avoid bricking the monitor.
