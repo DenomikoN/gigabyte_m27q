@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+firmwares/
+dump_*.txt
+config.json
